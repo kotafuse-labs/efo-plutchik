@@ -55,7 +55,7 @@ SELECT DISTINCT ?dataset ?label ?basic ?onlyIn WHERE {
 }
 ORDER BY ?dataset ?label ?basic
 
-### CQ-M6: Plutchik の語 (基本 8・強度の変種 16・dyad 24) ごとに、名前か表に載る語形で対応する (closeMatch) ラベルを持つデータセットの数 (全体・読み手の注釈・書き手の選択。全体には得点の区切りも入る)
+### CQ-M6: Plutchik の語 (基本 8・強度の変種 16・dyad 24) ごとに、名前か、表に載る語形か、表に載る類義語で対応する (closeMatch) ラベルを持つデータセットの数 (全体・読み手の注釈・書き手の選択。全体には得点の区切りも入る)
 SELECT ?term (COUNT(DISTINCT ?cs) AS ?n) (COUNT(DISTINCT ?reader) AS ?nReader) (COUNT(DISTINCT ?writer) AS ?nWriter) WHERE {
     VALUES ?cls { plu:BasicEmotion plu:IntensityVariant plu:PrimaryDyad plu:SecondaryDyad plu:TertiaryDyad }
     ?term a ?cls .

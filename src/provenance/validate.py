@@ -523,7 +523,7 @@ def main():
         check_efo_alignment()
     except EFOUnavailable as e:
         print(f"[EFO-align] skip: {e}")
-    print("\n=== データセットラベル写像 (モジュール 0.7.0) ===")
+    print("\n=== データセットラベル写像 (モジュール 0.8.0) ===")
     validate_mappings()
     audit_mappings()
     run_mapping_cqs()

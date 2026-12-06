@@ -53,11 +53,11 @@ def test_counts_and_values_match_csv(graph):
 
 
 def test_mapping_module_version_and_earlier_studies_use_earlier_datasets(graph):
-    """写像のモジュールは 0.7.0（9 データセットを足した。0.6.1 の 12 データセットの記録は変えていない）。最初の 2 つの調査の証拠は、0.6.1 にあったデータセットの記録だけを指す。"""
+    """写像のモジュールは 0.8.0（0.7.0 で 9 データセットを足し、0.8.0 で類義語の規則 2 件を足した。ほかの記録は変えていない）。最初の 2 つの調査の証拠は、0.6.1 にあったデータセットの記録だけを指す。"""
     g = Graph().parse(os.path.join(ONT, "plutchik-mappings.ttl"))
     onto = next(g.subjects(RDF.type, OWL.Ontology))
-    assert str(g.value(onto, OWL.versionInfo)) == "0.7.0"
-    assert hashlib.sha256(open(os.path.join(ONT, "plutchik-mappings.ttl"), "rb").read()).hexdigest().startswith("dc33526f")
+    assert str(g.value(onto, OWL.versionInfo)) == "0.8.0"
+    assert hashlib.sha256(open(os.path.join(ONT, "plutchik-mappings.ttl"), "rb").read()).hexdigest().startswith("6728215b")
     for study in (EVD.CrossDatasetTransfer2026, EVD.CrossDatasetTransfer2026b):
         for e in graph.subjects(EVD.fromStudy, study):
             assert str(graph.value(graph.value(e, EVD.sourceMapping), MAP.dataset)) in OLD_DATASETS and str(graph.value(graph.value(e, EVD.targetMapping), MAP.dataset)) in OLD_DATASETS
@@ -264,7 +264,8 @@ def test_competency_questions(graph):
     assert len(a(cq["CQ-T1"])) == 14 and sum(int(r[1]) for r in a(cq["CQ-T1"])) == 529 and sum(int(r[1]) for r in b(cq["CQ-T1"])) == 532
     assert ("goodnewseveryone", "annoyance") in {(r[0], r[1]) for r in a(cq["CQ-T2"])} and ("goodnewseveryone", "annoyance") in {(r[0], r[1]) for r in a(cq["CQ-T3"])}
     assert ("dailydialog", "fear") in {(r[0], r[1]) for r in a(cq["CQ-T2"])} and ("dailydialog", "fear") not in {(r[0], r[1]) for r in b(cq["CQ-T2"])}
-    assert len(cq["CQ-T4"]) == 22 and ("empatheticdialogues", "anxious") not in {(r[0], r[1]) for r in cq["CQ-T4"]} and all(not (r[0] == "goemotions" and r[1] == "anger") for r in cq["CQ-T4"])
+    assert {("dailydialog", "happiness"), ("rwwd", "happiness"), ("empatheticdialogues", "afraid")} <= {(r[0], r[1]) for r in cq["CQ-T4"]}     # 0.8.0 の類義語の記録には、証拠が無い
+    assert len(cq["CQ-T4"]) == 25 and ("empatheticdialogues", "anxious") not in {(r[0], r[1]) for r in cq["CQ-T4"]} and all(not (r[0] == "goemotions" and r[1] == "anger") for r in cq["CQ-T4"])
     assert any("dailydialog_fear__enisear_fear" in r[1] for r in cq["CQ-T5"])
     assert len(cq["CQ-T6"]) == 61 and sum(r[3].endswith("#Supported") for r in cq["CQ-T6"]) == 43
     assert sum(int(r[7]) for r in b(cq["CQ-T1"])) == 29 and all(len(r) == 10 for r in cq["CQ-T1"])       # 再実行の Mixed が列に出る

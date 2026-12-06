@@ -139,26 +139,26 @@ def _count(g, ds, mt=None, unmapped=False):
 
 
 def test_extra_dataset_counts():
-    """追加の 10 データセット: closeMatch（名前の一致 + 表に載る語形）と、写さないラベルの数。broadMatch は使わない。"""
+    """追加の 10 データセット: closeMatch（名前の一致 + 表に載る語形 + 0.8.0 の類義語 2 件）と、写さないラベルの数。broadMatch は使わない。"""
     g = _mapping_graph()
-    expect = {"empatheticdialogues": (16, 16), "crowdenvent": (11, 2), "goodnewseveryone": (10, 5), "brighter_eng": (5, 0), "xed": (8, 1), "ssec": (8, 0),
-              "enisear": (7, 0), "dailydialog": (5, 2), "semeval2018_eioc": (4, 0), "electoraltweets": (7, 12)}
+    expect = {"empatheticdialogues": (17, 15), "crowdenvent": (11, 2), "goodnewseveryone": (10, 5), "brighter_eng": (5, 0), "xed": (8, 1), "ssec": (8, 0),
+              "enisear": (7, 0), "dailydialog": (6, 1), "semeval2018_eioc": (4, 0), "electoraltweets": (7, 12)}
     for ds, (close, un) in expect.items():
         assert (_count(g, ds, SKOS.closeMatch), _count(g, ds, SKOS.broadMatch), _count(g, ds, unmapped=True)) == (close, 0, un), ds
     assert sum(a + b for a, b in expect.values()) == 119
 
 
 def test_transfer_replication_dataset_counts():
-    """0.7.0（CombineEFOMoE #100 → #102）で足した 9 データセット: 規則と語形の表は変えていない。closeMatch 51、写さないラベル 19。"""
+    """0.7.0（CombineEFOMoE #100 → #102）で足した 9 データセット: closeMatch 51、写さないラベル 19。0.8.0 で rwwd の happiness を Joy に写した（52・18）。語形の表は変えていない。"""
     g = _mapping_graph()
-    expect = {"isear": (7, 0), "cbet": (8, 1), "carer": (6, 0), "tec": (6, 0), "meld": (6, 1), "rwwd": (5, 3), "senwave": (3, 7), "stockemotions": (5, 7), "universaljoy": (5, 0)}
+    expect = {"isear": (7, 0), "cbet": (8, 1), "carer": (6, 0), "tec": (6, 0), "meld": (6, 1), "rwwd": (6, 2), "senwave": (3, 7), "stockemotions": (5, 7), "universaljoy": (5, 0)}
     for ds, (close, un) in expect.items():
         assert (_count(g, ds, SKOS.closeMatch), _count(g, ds, SKOS.broadMatch), _count(g, ds, unmapped=True)) == (close, 0, un), ds
-    assert (sum(a for a, _ in expect.values()), sum(b for _, b in expect.values())) == (51, 19)
+    assert (sum(a for a, _ in expect.values()), sum(b for _, b in expect.values())) == (52, 18)
     assert len(list(g.subjects(RDF.type, MAP.NameVariantRule))) == 16                                    # 語形の表は 0.6.1 のまま
     for lab in ("optimistic", "pessimistic", "thankful"):                                               # 表に無い語形は写さない
         assert (MAP[f"pn_senwave_{lab}"], RDF.type, MAP.UnmappedLabel) in g
-    assert (MAP["pn_rwwd_happiness"], RDF.type, MAP.UnmappedLabel) in g
+    assert g.value(MAP["pn_rwwd_happiness"], MAP.mapsTo) == PLU.Joy and str(g.value(MAP["pn_rwwd_happiness"], MAP.synonymOf)) == "joy"      # 0.8.0: 類義語の規則
     assert {str(o).split("#")[1] for ds in ("cbet", "carer", "tec") for o in g.objects(MAP[f"{ds}_labels"], MAP.labellingMethod)} == {"DistantlySupervised"}
     assert (MAP.DistantlySupervised, RDF.type, MAP.LabellingMethod) in g
 
@@ -168,9 +168,10 @@ def test_name_variants_and_unmapped_reasons():
     r = MAP["pn_empatheticdialogues_terrified"]
     assert g.value(r, MAP.mapsTo) == PLU.Terror and str(g.value(r, MAP.nameVariantOf)) == "terror"
     assert g.value(MAP["pn_empatheticdialogues_hopeful"], MAP.mapsTo) == PLU.Hope
-    for lab in ("afraid", "furious", "jealous", "content"):          # 表に無い語形・類義語は写さない
+    for lab in ("furious", "jealous", "content"):          # 表に無い語形・類義語は写さない（afraid は 0.8.0 で類義語の規則に載った）
         assert (MAP[f"pn_empatheticdialogues_{lab}"], RDF.type, MAP.UnmappedLabel) in g, lab
-    assert (MAP["pn_dailydialog_happiness"], RDF.type, MAP.UnmappedLabel) in g
+    assert g.value(MAP["pn_dailydialog_happiness"], MAP.mapsTo) == PLU.Joy                    # 0.8.0: 類義語の規則（happiness → joy）
+    assert (MAP["pn_electoraltweets_joy_or_happiness_or_elation"], RDF.type, MAP.UnmappedLabel) in g   # 複数の語をつないだラベルは写さないまま
     assert "Composite label" in str(g.value(MAP["pn_electoraltweets_calmness_or_serenity"], MAP.basis))
     assert "Qualified form" in str(g.value(MAP["pn_goodnewseveryone_negative_surprise"], MAP.basis))
     for lab in ("love_including_like", "negative_anticipation_including_pessimism", "positive_anticipation_including_optimism"):   # 0.6.1: データの複合のラベル
@@ -231,14 +232,15 @@ def test_name_variant_needs_a_listed_rule():
         g.remove((MAP["empatheticdialogues/terrified"], SKOS.closeMatch, None)); g.add((MAP["empatheticdialogues/terrified"], SKOS.closeMatch, PLU.Rage))
     assert _bad(retarget)
 
-    def unlisted(g):                                   # 表に無い語形（afraid → Fear）
-        r, c = MAP["pn_empatheticdialogues_afraid"], MAP["empatheticdialogues/afraid"]
+    def unlisted(g):                                   # 表に無い語形（furious → Anger）
+        r, c = MAP["pn_empatheticdialogues_furious"], MAP["empatheticdialogues/furious"]
         g.remove((r, RDF.type, MAP.UnmappedLabel)); g.add((r, RDF.type, MAP.ConceptMapping))
-        g.add((r, MAP.mapsTo, PLU.Fear)); g.add((r, MAP.matchType, SKOS.closeMatch)); g.add((r, MAP.nameVariantOf, Literal("fear"))); g.add((c, SKOS.closeMatch, PLU.Fear))
+        g.add((r, MAP.mapsTo, PLU.Anger)); g.add((r, MAP.matchType, SKOS.closeMatch)); g.add((r, MAP.nameVariantOf, Literal("anger"))); g.add((c, SKOS.closeMatch, PLU.Anger))
     assert _bad(unlisted)
     assert _bad(lambda g: g.add((MAP["pn_xed_anger"], MAP.nameVariantOf, Literal("rage"))))                 # 名前が一致する記録に語形
     assert _bad(lambda g: g.add((MAP["pn_empatheticdialogues_terrified"], MAP.nameVariantOf, Literal("fear"))))   # 語形が 2 つ
-    assert _bad(lambda g: g.add((MAP["pn_empatheticdialogues_afraid"], MAP.nameVariantOf, Literal("fear"))))      # 写さない記録に語形
+    assert _bad(lambda g: g.add((MAP["pn_empatheticdialogues_furious"], MAP.nameVariantOf, Literal("anger"))))    # 写さない記録に語形
+    assert _bad(lambda g: g.add((MAP["pn_empatheticdialogues_afraid"], MAP.nameVariantOf, Literal("fear"))))      # 類義語の記録に語形
     g = _mapping_graph()
     assert len(list(g.subjects(RDF.type, MAP.NameVariantRule))) == 16
 
@@ -255,11 +257,49 @@ def test_record_and_concept_integrity():
 
 
 def test_no_licence_strings_and_version():
-    """利用条件は記録しない（配布元を見る）。写像のモジュールは 0.7.0 で、コア 0.5.0 を import する。"""
+    """利用条件は記録しない（配布元を見る）。写像のモジュールは 0.8.0 で、コア 0.5.0 を import する。"""
     from rdflib.namespace import DCTERMS, OWL
     from rdflib import URIRef
     g = _mapping_graph()
     assert not [1 for cs in g.subjects(RDF.type, SKOS.ConceptScheme) for _ in g.objects(cs, DCTERMS.rights)]
     onto = URIRef("https://w3id.org/efo-plutchik/mapping")
-    assert str(g.value(onto, OWL.versionInfo)) == "0.7.0" and g.value(onto, OWL.imports) == URIRef("https://w3id.org/efo-plutchik/0.5.0")
+    assert str(g.value(onto, OWL.versionInfo)) == "0.8.0" and g.value(onto, OWL.imports) == URIRef("https://w3id.org/efo-plutchik/0.5.0")
 
+
+
+def test_synonym_rule_is_one_listed_pair_and_is_checked():
+    """0.8.0: 類義語の規則（map:SynonymRule）は happiness → joy と afraid → fear の 2 組だけ。表に無い類義語・自己申告の synonymOf では closeMatch を正当化できない。"""
+    g = _mapping_graph()
+    rules = {str(g.value(r, MAP.synonymForm)): g.value(r, MAP.synonymOfTerm) for r in g.subjects(RDF.type, MAP.SynonymRule)}
+    assert rules == {"happiness": PLU.Joy, "afraid": PLU.Fear}
+    recs = sorted(str(r).split("#")[1] for r in g.subjects(MAP.synonymOf, None))
+    assert recs == ["pn_dailydialog_happiness", "pn_empatheticdialogues_afraid", "pn_rwwd_happiness"]
+    for r in recs:
+        assert g.value(MAP[r], MAP.matchType) == SKOS.closeMatch and "not because of evidence" in str(g.value(MAP[r], MAP.basis)) and g.value(MAP[r], MAP.nameVariantOf) is None
+    assert "undetermined" in str(g.value(MAP["pn_rwwd_happiness"], MAP.basis)) and g.value(MAP["pn_empatheticdialogues_afraid"], MAP.mapsTo) == PLU.Fear
+    assert (MAP["dailydialog/happiness"], SKOS.closeMatch, PLU.Joy) in g
+    assert len(list(g.subjects(RDF.type, MAP.NameVariantRule))) == 16
+
+    def unlisted(g):                                   # 表に無い類義語（furious → Anger）
+        r, c = MAP["pn_empatheticdialogues_furious"], MAP["empatheticdialogues/furious"]
+        g.remove((r, RDF.type, MAP.UnmappedLabel)); g.add((r, RDF.type, MAP.ConceptMapping))
+        g.add((r, MAP.mapsTo, PLU.Anger)); g.add((r, MAP.matchType, SKOS.closeMatch)); g.add((r, MAP.synonymOf, Literal("anger"))); g.add((c, SKOS.closeMatch, PLU.Anger))
+    assert _bad(unlisted)
+
+    def retarget(g):                                   # 載っている語を、別の感情に付け替える
+        r, c = MAP["pn_rwwd_happiness"], MAP["rwwd/happiness"]
+        for pr in (MAP.mapsTo, MAP.synonymOf):
+            g.remove((r, pr, None))
+        g.add((r, MAP.mapsTo, PLU.Trust)); g.add((r, MAP.synonymOf, Literal("trust")))
+        g.remove((c, SKOS.closeMatch, None)); g.add((c, SKOS.closeMatch, PLU.Trust))
+    assert _bad(retarget)
+    assert _bad(lambda g: g.remove((MAP["pn_rwwd_happiness"], MAP.synonymOf, None)))                          # 類義語の記録を消す
+    assert _bad(lambda g: g.add((MAP["pn_xed_joy"], MAP.synonymOf, Literal("joy"))))                             # 名前が一致する記録に類義語
+    assert _bad(lambda g: g.add((MAP["pn_empatheticdialogues_furious"], MAP.synonymOf, Literal("anger"))))       # 写さない記録に類義語
+    assert _bad(lambda g: g.add((MAP["pn_empatheticdialogues_joyful"], MAP.synonymOf, Literal("joy"))))          # 語形の記録に類義語
+    assert _bad(lambda g: g.add((MAP["synonym_happiness"], MAP.synonymForm, Literal("glad"))))                   # 規則の語が 2 つ
+
+    def name_as_synonym(g):                            # 感情の名前そのものを類義語の規則に載せる
+        v = MAP["synonym_fear"]
+        g.add((v, RDF.type, MAP.SynonymRule)); g.add((v, MAP.synonymForm, Literal("fear"))); g.add((v, MAP.synonymOfTerm, PLU.Terror))
+    assert _bad(name_as_synonym)

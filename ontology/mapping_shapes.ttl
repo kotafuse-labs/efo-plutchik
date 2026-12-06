@@ -28,8 +28,9 @@ map:ConceptMappingShape a sh:NodeShape ;
     sh:property [ sh:path map:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:class skos:Concept ;
                   sh:message "A mapping record must be about exactly one dataset label concept."@en ] ;
     sh:property [ sh:path map:nameVariantOf ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path map:synonymOf ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
     sh:sparql [
-        sh:message "A closeMatch must be justified by an identical name (dataset label = English label of the Plutchik term), or by a listed name-variant rule (map:NameVariantRule with this label as its form and this target as its term) recorded in map:nameVariantOf."@en ;
+        sh:message "A closeMatch must be justified by an identical name (dataset label = English label of the Plutchik term), by a listed name-variant rule (map:NameVariantRule with this label as its form and this target as its term) recorded in map:nameVariantOf, or by a listed synonym rule (map:SynonymRule) recorded in map:synonymOf."@en ;
         sh:prefixes map:shapesPrefixes ;
         sh:select """
             SELECT $this ?value WHERE {
@@ -39,6 +40,23 @@ map:ConceptMappingShape a sh:NodeShape ;
                     ?rule a map:NameVariantRule ; map:variantForm ?form ; map:variantOfTerm ?value . FILTER(STR(?form) = STR(?l))
                     $this map:nameVariantOf ?v . ?value rdfs:label ?en2 . FILTER(LANG(?en2) = "en" && LCASE(STR(?en2)) = LCASE(STR(?v)))
                 }
+                FILTER NOT EXISTS {
+                    ?srule a map:SynonymRule ; map:synonymForm ?sform ; map:synonymOfTerm ?value . FILTER(STR(?sform) = STR(?l))
+                    $this map:synonymOf ?sv . ?value rdfs:label ?en3 . FILTER(LANG(?en3) = "en" && LCASE(STR(?en3)) = LCASE(STR(?sv)))
+                }
+            }""" ;
+    ] ;
+    sh:sparql [
+        sh:message "map:synonymOf may only appear on a closeMatch whose label differs from the target's name, is listed by a synonym rule for that target, and carries no map:nameVariantOf."@en ;
+        sh:prefixes map:shapesPrefixes ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this map:synonymOf ?value ; map:sourceLabel ?l .
+                OPTIONAL { $this map:mapsTo ?t } OPTIONAL { $this map:matchType ?mt }
+                BIND (EXISTS { ?t rdfs:label ?en . FILTER(LANG(?en) = "en" && LCASE(STR(?en)) = LCASE(STR(?l))) } AS ?identical)
+                BIND (EXISTS { ?rule a map:SynonymRule ; map:synonymForm ?form ; map:synonymOfTerm ?t . FILTER(STR(?form) = STR(?l)) } AS ?listed)
+                BIND (EXISTS { $this map:nameVariantOf ?nv } AS ?variant)
+                FILTER (!BOUND(?t) || !BOUND(?mt) || ?mt != skos:closeMatch || ?identical || !?listed || ?variant)
             }""" ;
     ] ;
     sh:sparql [
@@ -79,13 +97,31 @@ map:UnmappedLabelShape a sh:NodeShape ;
     sh:property [ sh:path map:mapsTo ; sh:maxCount 0 ;
                   sh:message "An unmapped label must not map to anything."@en ] ;
     sh:property [ sh:path map:nameVariantOf ; sh:maxCount 0 ;
-                  sh:message "An unmapped label must not record a name variant."@en ] .
+                  sh:message "An unmapped label must not record a name variant."@en ] ;
+    sh:property [ sh:path map:synonymOf ; sh:maxCount 0 ;
+                  sh:message "An unmapped label must not record a synonym."@en ] .
 
 # 語形の規則: 形と、元の感情を 1 つずつ持つ。形は、その感情の名前そのものではない。
 map:NameVariantRuleShape a sh:NodeShape ;
     sh:targetClass map:NameVariantRule ;
     sh:property [ sh:path map:variantForm ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
     sh:property [ sh:path map:variantOfTerm ; sh:minCount 1 ; sh:maxCount 1 ; sh:class plu:PlutchikEmotion ] .
+
+# 類義語の規則（0.8.0）: 語と、元の感情を 1 つずつ持つ。語は、その感情の名前そのものではなく、語形の規則の形でもない。
+map:SynonymRuleShape a sh:NodeShape ;
+    sh:targetClass map:SynonymRule ;
+    sh:property [ sh:path map:synonymForm ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path map:synonymOfTerm ; sh:minCount 1 ; sh:maxCount 1 ; sh:class plu:PlutchikEmotion ] ;
+    sh:sparql [
+        sh:message "A synonym rule must not list the name of a Plutchik emotion or a form already listed by a name-variant rule."@en ;
+        sh:prefixes map:shapesPrefixes ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this map:synonymForm ?value .
+                FILTER (EXISTS { ?e a ?cls ; rdfs:label ?en . ?cls rdfs:subClassOf* plu:PlutchikEmotion . FILTER(LANG(?en) = "en" && LCASE(STR(?en)) = LCASE(STR(?value))) }
+                        || EXISTS { ?r a map:NameVariantRule ; map:variantForm ?f . FILTER(STR(?f) = STR(?value)) })
+            }""" ;
+    ] .
 
 # 写像の記録: 種類をちょうど 1 つ持ち、データセットのキーと元のラベルが、対象のラベル概念と一致する。
 map:MappingRecordShape a sh:NodeShape ;
